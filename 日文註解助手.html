@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日文假名註解編輯器 v29</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap');
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f0f4f8;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 1.5rem;
+        }
+        .editor-container {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+            width: 100%;
+            max-width: 1200px;
+        }
+        @media (min-width: 768px) {
+            .editor-container {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+        .input-box, .output-box {
+            background-color: #ffffff;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            padding: 1.5rem;
+        }
+        .textarea {
+            width: 100%;
+            height: 300px;
+            border: 2px solid #e2e8f0;
+            border-radius: 0.75rem;
+            padding: 1rem;
+            font-size: 1rem;
+            resize: vertical;
+            transition: all 0.2s ease-in-out;
+            outline: none;
+        }
+        .textarea:focus {
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.3);
+        }
+        .output-box {
+            overflow-y: auto;
+            min-height: 300px;
+            font-size: 18px;
+            line-height: 2.0;
+        }
+        .ruby-word {
+            position: relative;
+            display: inline-block;
+            line-height: 1.5;
+            padding: 0 2px;
+            border-radius: 0.25rem;
+            transition: background-color 0.3s ease-in-out, color 0.3s ease-in-out;
+        }
+        .ruby-word rt {
+            font-size: 0.7em;
+            color: #4f46e5;
+        }
+        .ruby-word:hover {
+            background-color: #e0e7ff !important;
+            color: #4f46e5 !important;
+            border-radius: 0.25rem;
+            cursor: help;
+        }
+        .tooltip {
+            position: absolute;
+            top: calc(100% + 10px); /* Changed to position below the text */
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 0.5rem 0.75rem;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: #ffffff;
+            border-radius: 0.5rem;
+            white-space: normal;
+            min-width: 150px;
+            max-width: 300px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease-in-out;
+            z-index: 10;
+        }
+        .ruby-word:hover .tooltip {
+            opacity: 1;
+        }
+        .ruby-word .tooltip:after {
+            content: '';
+            position: absolute;
+            bottom: 100%; /* Changed to position arrow at the top of the tooltip */
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: transparent transparent rgba(0, 0, 0, 0.8) transparent; /* Changed to an upward pointing triangle */
+        }
+        .buttons-container {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        .convert-button, .export-button, .annotate-button, .save-button, .load-button, .confirm-button {
+            background-color: #4f46e5;
+            color: #ffffff;
+            font-weight: bold;
+            padding: 0.75rem 1.5rem;
+            border-radius: 9999px;
+            transition: background-color 0.3s ease-in-out, transform 0.2s ease-in-out;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            border: none;
+            cursor: pointer;
+        }
+        .convert-button:hover, .export-button:hover, .annotate-button:hover, .save-button:hover, .load-button:hover, .confirm-button:hover {
+            background-color: #4338ca;
+            transform: translateY(-2px);
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            opacity: 0;
+            transition: opacity 0.3s ease-in-out;
+        }
+        .modal.show {
+            opacity: 1;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            width: 90%;
+            max-width: 600px;
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.2);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            transform: translateY(-20px);
+            transition: transform 0.3s ease-in-out;
+        }
+        .modal.show .modal-content {
+            transform: translateY(0);
+        }
+        .close-button {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: #718096;
+        }
+        .export-textarea {
+            width: 100%;
+            height: 200px;
+            border: 2px solid #e2e8f0;
+            border-radius: 0.75rem;
+            padding: 1rem;
+            font-size: 0.875rem;
+            resize: vertical;
+            font-family: monospace;
+            white-space: pre;
+        }
+        .annotate-input-group label, .annotate-input-group input, .annotate-input-group textarea {
+            display: block;
+            width: 100%;
+        }
+        .annotate-input-group input, .annotate-input-group textarea {
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            padding: 0.5rem;
+        }
+        .annotate-input-group textarea {
+            height: 150px;
+            resize: vertical;
+            min-width: 100%;
+            max-width: 100%;
+        }
+        .modal-buttons {
+            display: flex;
+            justify-content: flex-end;
+            gap: 1rem;
+        }
+        .cancel-button {
+            background-color: #ef4444;
+            color: #ffffff;
+            font-weight: bold;
+            padding: 0.75rem 1.5rem;
+            border-radius: 9999px;
+            transition: background-color 0.3s ease-in-out, transform 0.2s ease-in-out;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            border: none;
+            cursor: pointer;
+        }
+        .cancel-button:hover {
+            background-color: #dc2626;
+            transform: translateY(-2px);
+        }
+        /* Color Swatch Styles */
+        .color-palette {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            margin-top: 0.5rem;
+        }
+        .color-swatch {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s ease-in-out;
+        }
+        .color-swatch.selected {
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.5);
+            transform: scale(1.1);
+        }
+        .message-box {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 9999px;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+            z-index: 30;
+        }
+        .message-box.show {
+            opacity: 1;
+        }
+        .file-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            padding: 1rem;
+        }
+        .file-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            transition: background-color 0.2s ease-in-out;
+        }
+        .file-item:hover {
+            background-color: #f0f4f8;
+        }
+        .file-item-name {
+            flex-grow: 1;
+        }
+        .file-delete-btn {
+            background-color: transparent;
+            border: none;
+            color: #ef4444;
+            cursor: pointer;
+            font-size: 1.25rem;
+            transition: color 0.2s ease-in-out;
+        }
+        .file-delete-btn:hover {
+            color: #dc2626;
+        }
+        .modal-input {
+            width: 100%;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            padding: 0.5rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div class="container w-full">
+        <h1 class="text-3xl font-bold mb-6 text-gray-800 text-center">日文假名註解編輯器</h1>
+        <div class="editor-container">
+            <div class="input-box">
+                <h2 class="text-xl font-semibold mb-4 text-gray-700">原文輸入</h2>
+                <textarea id="inputText" class="textarea" placeholder="在這裡輸入日文。
+格式：{漢字}(假名)[註解][#顏色代碼]
+您可以省略假名、註解和顏色。若有註解但無指定顏色，將預設為灰色底色。
+
+快捷鍵：
+Ctrl + Shift + A：快速註解
+Ctrl + Shift + R：取消註解
+Ctrl + Enter：在註解視窗中快速套用
+
+範例：{本日}(ほんじつ)[今日][#b3e5fc]、{私}(わたし)[我的]は{学校}(がっこう)[學習的地方]へ行きました。"></textarea>
+                <div class="flex justify-between w-full mt-4 gap-4">
+                    <button id="annotateButton" class="annotate-button w-full">快速註解</button>
+                    <button id="removeAnnotationButtonMain" class="cancel-button w-full hidden">取消註解</button>
+                </div>
+            </div>
+
+            <div class="output-box">
+                <h2 class="text-xl font-semibold mb-4 text-gray-700">轉換結果</h2>
+                <div id="outputText" class="text-lg leading-relaxed text-gray-900">
+                    這裡會顯示轉換後的文章。
+                </div>
+            </div>
+        </div>
+        
+        <div class="buttons-container flex-wrap justify-center">
+            <button id="convertButton" class="convert-button">轉換</button>
+            <button id="saveButton" class="save-button">儲存檔案</button>
+            <button id="loadButton" class="load-button">載入檔案</button>
+            <button id="exportButton" class="export-button">匯出獨立網頁</button>
+        </div>
+    </div>
+    
+    <!-- Export Modal -->
+    <div id="exportModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="closeModal">&times;</span>
+            <h3 class="text-xl font-semibold mb-4 text-gray-700">獨立 HTML 網頁原始碼</h3>
+            <textarea id="exportTextarea" class="export-textarea"></textarea>
+            <button id="copyButton" class="convert-button mt-4">複製原始碼</button>
+        </div>
+    </div>
+
+    <!-- Annotate Modal -->
+    <div id="annotateModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="closeAnnotateModal">&times;</span>
+            <h3 class="text-xl font-semibold mb-4 text-gray-700">新增註解</h3>
+            <div class="annotate-input-group">
+                <label for="kanjiText" class="text-gray-600 mb-1">原文 (漢字)</label>
+                <input type="text" id="kanjiText" readonly class="bg-gray-100 cursor-not-allowed">
+            </div>
+            <div class="annotate-input-group">
+                <label for="kanaInput" class="text-gray-600 mb-1">假名 (Kana) (可選)</label>
+                <input type="text" id="kanaInput">
+            </div>
+            <div class="annotate-input-group">
+                <label class="text-gray-600 mb-1">註解顏色 (可選)</label>
+                <div id="colorPalette" class="color-palette">
+                    </div>
+            </div>
+            <div class="annotate-input-group">
+                <label for="annotationTextarea" class="text-gray-600 mb-1">註解 (Annotation) (可選)</label>
+                <textarea id="annotationTextarea"></textarea>
+            </div>
+            <div class="modal-buttons mt-4">
+                <button id="removeAnnotationButton" class="cancel-button hidden">取消註解</button>
+                <button id="applyAnnotationButton" class="convert-button">套用</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Save Modal -->
+    <div id="saveModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="closeSaveModal">&times;</span>
+            <h3 class="text-xl font-semibold mb-4 text-gray-700">儲存檔案</h3>
+            <input type="text" id="saveFilenameInput" class="modal-input" placeholder="請輸入檔案名稱">
+            <div class="modal-buttons mt-4">
+                <button id="saveFileButton" class="convert-button">確認儲存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Load Modal -->
+    <div id="loadModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="closeLoadModal">&times;</span>
+            <h3 class="text-xl font-semibold mb-4 text-gray-700">載入檔案</h3>
+            <div id="fileList" class="file-list">
+                <!-- File list will be populated here -->
+            </div>
+            <div class="modal-buttons mt-4">
+                <button id="cancelLoadButton" class="cancel-button">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal (New) -->
+    <div id="deleteConfirmModal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-xl font-semibold mb-4 text-gray-700">確認刪除</h3>
+            <p id="deleteConfirmText" class="text-gray-600 mb-4"></p>
+            <div class="modal-buttons mt-4">
+                <button id="cancelDeleteButton" class="cancel-button">取消</button>
+                <button id="confirmDeleteButton" class="convert-button">確認刪除</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="messageBox" class="message-box"></div>
+
+    <script>
+        // Get references to the HTML elements
+        const inputText = document.getElementById('inputText');
+        const outputText = document.getElementById('outputText');
+        const convertButton = document.getElementById('convertButton');
+        const exportButton = document.getElementById('exportButton');
+        const annotateButton = document.getElementById('annotateButton');
+        const removeAnnotationButtonMain = document.getElementById('removeAnnotationButtonMain');
+        const saveButton = document.getElementById('saveButton');
+        const loadButton = document.getElementById('loadButton');
+        
+        const exportModal = document.getElementById('exportModal');
+        const exportTextarea = document.getElementById('exportTextarea');
+        const closeModalButton = document.getElementById('closeModal');
+        const copyButton = document.getElementById('copyButton');
+
+        const annotateModal = document.getElementById('annotateModal');
+        const closeAnnotateModalButton = document.getElementById('closeAnnotateModal');
+        const kanjiText = document.getElementById('kanjiText');
+        const kanaInput = document.getElementById('kanaInput');
+        const annotationTextarea = document.getElementById('annotationTextarea');
+        const applyAnnotationButton = document.getElementById('applyAnnotationButton');
+        const removeAnnotationButton = document.getElementById('removeAnnotationButton');
+        const colorPalette = document.getElementById('colorPalette');
+        
+        const saveModal = document.getElementById('saveModal');
+        const closeSaveModalButton = document.getElementById('closeSaveModal');
+        const saveFilenameInput = document.getElementById('saveFilenameInput');
+        const saveFileButton = document.getElementById('saveFileButton');
+
+        const loadModal = document.getElementById('loadModal');
+        const closeLoadModalButton = document.getElementById('closeLoadModal');
+        const fileListContainer = document.getElementById('fileList');
+        const cancelLoadButton = document.getElementById('cancelLoadButton');
+        
+        const deleteConfirmModal = document.getElementById('deleteConfirmModal');
+        const deleteConfirmText = document.getElementById('deleteConfirmText');
+        const cancelDeleteButton = document.getElementById('cancelDeleteButton');
+        const confirmDeleteButton = document.getElementById('confirmDeleteButton');
+
+        const messageBox = document.getElementById('messageBox');
+
+        // Store selection info and color for later use
+        let selectedStart = 0;
+        let selectedEnd = 0;
+        let selectedColor = '';
+        let fileToDelete = '';
+
+        // Default color for annotations if no color is specified
+        const defaultAnnotationColor = '#e5e7eb';
+        const localStorageKeyPrefix = 'furiganaEditorData-';
+        
+        // Define the color palette with lighter colors
+        const colors = ['#b3e5fc', '#c5e1a5', '#fff59d', '#ffd180', '#ffcdd2', '#f8bbd0', '#e1bee7', '#d7ccc8'];
+
+        // Function to determine if a color is light or dark for contrast
+        const getContrastColor = (hexColor) => {
+            if (!hexColor) return '#000000'; // Default to black
+            const r = parseInt(hexColor.substring(1, 3), 16);
+            const g = parseInt(hexColor.substring(3, 5), 16);
+            const b = parseInt(hexColor.substring(5, 7), 16);
+            // Calculate luminance
+            const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            return luminance > 0.5 ? '#000000' : '#ffffff';
+        };
+        
+        // Function to show a temporary message box
+        const showMessage = (message, duration = 2000) => {
+            messageBox.textContent = message;
+            messageBox.classList.add('show');
+            setTimeout(() => {
+                messageBox.classList.remove('show');
+            }, duration);
+        };
+
+        // Function to show any modal with a slight fade effect
+        const showModal = (modalElement) => {
+            modalElement.style.display = 'flex';
+            setTimeout(() => modalElement.classList.add('show'), 10);
+        };
+
+        // Function to hide any modal with a slight fade effect
+        const hideModal = (modalElement) => {
+            modalElement.classList.remove('show');
+            setTimeout(() => modalElement.style.display = 'none', 300); // Wait for transition to finish
+        };
+
+        // Generate color swatches dynamically
+        const generateColorSwatches = () => {
+            colorPalette.innerHTML = ''; // Clear existing swatches
+            colors.forEach(color => {
+                const swatch = document.createElement('div');
+                swatch.className = 'color-swatch';
+                swatch.style.backgroundColor = color;
+                swatch.dataset.color = color;
+                swatch.addEventListener('click', () => {
+                    // Remove 'selected' class from all swatches
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('selected'));
+                    // Add 'selected' class to the clicked swatch
+                    swatch.classList.add('selected');
+                    selectedColor = color;
+                });
+                colorPalette.appendChild(swatch);
+            });
+        };
+
+        /**
+         * Converts the input text from '{kanji}(kana)[annotation][#color]' format to HTML with furigana and tooltips.
+         */
+        const convertText = () => {
+            const text = inputText.value;
+            const regex = /\{([^}]+?)\}\s*\(([^)]*?)\)\s*(?:\[([^\]]+?)\])?(?:\s*\[(#[0-9a-fA-F]{6})\])?/gu;
+
+            let resultHTML = [];
+            let lastIndex = 0;
+            
+            const matches = [...text.matchAll(regex)];
+            
+            matches.forEach(match => {
+                const [fullMatch, kanji, kana, annotation, color] = match;
+                const matchIndex = match.index;
+
+                if (matchIndex > lastIndex) {
+                    resultHTML.push(text.substring(lastIndex, matchIndex));
+                }
+                
+                const rubyHtml = `<ruby>${kanji.trim()}${kana.trim() !== '' ? `<rt>${kana.trim()}</rt>` : ''}</ruby>`;
+
+                let finalHtml;
+                if (annotation && annotation.trim() !== "") {
+                    // If annotation exists, add the tooltip and apply the background color
+                    const finalColor = color || defaultAnnotationColor;
+                    const trimmedAnnotation = annotation.trim().replace(/\n/g, '<br>');
+                    const contrastColor = getContrastColor(finalColor);
+                    const style = `style="background-color: ${finalColor}; color: ${contrastColor};"`;
+                    finalHtml = `<span class="ruby-word" ${style}>${rubyHtml}<span class="tooltip">${trimmedAnnotation}</span></span>`;
+                } else if (color) {
+                    // If no annotation but color exists, apply color to the ruby word directly
+                    const contrastColor = getContrastColor(color);
+                    const style = `style="background-color: ${color}; color: ${contrastColor};"`;
+                    finalHtml = `<span class="ruby-word" ${style}>${rubyHtml}</span>`;
+                } else {
+                    finalHtml = rubyHtml;
+                }
+                
+                resultHTML.push(finalHtml);
+
+                lastIndex = match.index + fullMatch.length;
+            });
+
+            if (lastIndex < text.length) {
+                resultHTML.push(text.substring(lastIndex));
+            }
+            
+            outputText.innerHTML = resultHTML.join('');
+            
+            // Check selection to show/hide the main remove button
+            checkSelectionForRemoveButton();
+        };
+
+        const checkSelectionForRemoveButton = () => {
+            const selectedText = inputText.value.substring(inputText.selectionStart, inputText.selectionEnd);
+            // This regex checks if the selected text is part of a valid annotation pattern
+            const regex = new RegExp(`\\{${selectedText}\\}\\s*\\(([^)]*?)\\)\\s*(?:\\s*\\s*\\[([^\\]]+?)\\])?(?:\\s*\\[(#[0-9a-fA-F]{6})\\])?`, 'u');
+            if (selectedText.length > 0 && inputText.value.match(regex)) {
+                removeAnnotationButtonMain.classList.remove('hidden');
+            } else {
+                removeAnnotationButtonMain.classList.add('hidden');
+            }
+        };
+        
+        /**
+         * Generates the full HTML page source code for the converted content.
+         */
+        const generateExportHtml = () => {
+            const convertedContent = outputText.innerHTML;
+            const style = `
+                <style>
+                    body {
+                        font-family: 'Noto Sans JP', sans-serif;
+                        line-height: 2.0;
+                        color: #1a202c;
+                        padding: 2rem;
+                        max-width: 800px;
+                        margin: auto;
+                        font-size: 18px;
+                    }
+                    .ruby-word {
+                        position: relative;
+                        display: inline-block;
+                        line-height: 1.5;
+                        padding: 0 2px;
+                        border-radius: 0.25rem;
+                        transition: background-color 0.3s ease-in-out, color 0.3s ease-in-out;
+                    }
+                    .ruby-word rt {
+                        font-size: 0.7em;
+                        color: #4f46e5;
+                    }
+                    .ruby-word:hover {
+                        background-color: #e0e7ff !important;
+                        color: #4f46e5 !important;
+                        cursor: help;
+                    }
+                    .tooltip {
+                        position: absolute;
+                        top: calc(100% + 10px);
+                        left: 50%;
+                        transform: translateX(-50%);
+                        padding: 0.5rem 0.75rem;
+                        background-color: rgba(0, 0, 0, 0.8);
+                        color: #ffffff;
+                        border-radius: 0.5rem;
+                        white-space: normal;
+                        min-width: 150px;
+                        max-width: 300px;
+                        opacity: 0;
+                        pointer-events: none;
+                        transition: opacity 0.3s ease-in-out;
+                        z-index: 10;
+                    }
+                    .ruby-word:hover .tooltip {
+                        opacity: 1;
+                    }
+                    .tooltip:after {
+                        content: '';
+                        position: absolute;
+                        bottom: 100%;
+                        left: 50%;
+                        margin-left: -5px;
+                        border-width: 5px;
+                        border-style: solid;
+                        border-color: transparent transparent rgba(0, 0, 0, 0.8) transparent;
+                    }
+                </style>
+            `;
+            const html = `
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日文假名註解</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+    ${style}
+</head>
+<body>
+    ${convertedContent}
+</body>
+</html>
+            `;
+            return html.trim();
+        };
+
+        // Function to show the HTML export modal
+        const showExportModal = () => {
+            exportTextarea.value = generateExportHtml();
+            showModal(exportModal);
+        };
+
+        // Function to hide the HTML export modal
+        const hideExportModal = () => {
+            hideModal(exportModal);
+        };
+
+        // Function to copy the HTML to the clipboard
+        const copyToClipboard = () => {
+            exportTextarea.select();
+            document.execCommand('copy');
+            showMessage('HTML 原始碼已複製！');
+        };
+
+        // Function to show the annotate modal
+        const showAnnotateModal = () => {
+            const selectedText = inputText.value.substring(inputText.selectionStart, inputText.selectionEnd);
+            if (selectedText.length === 0) {
+                showMessage('請先選取要標註的文字！');
+                return;
+            }
+
+            selectedStart = inputText.selectionStart;
+            selectedEnd = inputText.selectionEnd;
+            kanjiText.value = selectedText;
+
+            // Check if selected text is already annotated
+            const originalText = inputText.value;
+            const fullMatch = originalText.match(new RegExp(`\\{${selectedText}\\}\\s*\\(([^)]*?)\\)\\s*(?:(?:\\[([^\\]]+?)\\])?(?:\\s*\\[(#[0-9a-fA-F]{6})\\])?)?`, 'u'));
+            
+            if (fullMatch && fullMatch.length > 1) {
+                // If it's an existing annotation, pre-fill the modal and show remove button
+                kanaInput.value = fullMatch[1] || '';
+                annotationTextarea.value = fullMatch[2] || '';
+                selectedColor = fullMatch[3] || '';
+                
+                // Set the selected color swatch
+                document.querySelectorAll('.color-swatch').forEach(s => {
+                    s.classList.remove('selected');
+                    if (s.dataset.color === selectedColor) {
+                        s.classList.add('selected');
+                    }
+                });
+
+                removeAnnotationButton.classList.remove('hidden');
+                applyAnnotationButton.textContent = '更新註解';
+            } else {
+                // If it's a new annotation, clear the fields
+                kanaInput.value = '';
+                annotationTextarea.value = '';
+                selectedColor = '';
+                document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('selected'));
+                removeAnnotationButton.classList.add('hidden');
+                applyAnnotationButton.textContent = '套用';
+            }
+
+            showModal(annotateModal);
+            kanaInput.focus();
+        };
+
+        // Function to hide the annotate modal
+        const hideAnnotateModal = () => {
+            hideModal(annotateModal);
+        };
+
+        /**
+         * Applies or updates the annotation.
+         * The logic has been improved to handle empty inputs and to perform a clean update
+         * by replacing the entire annotated block.
+         */
+        const applyAnnotation = () => {
+            const kanji = kanjiText.value.trim();
+            const kana = kanaInput.value.trim();
+            const annotation = annotationTextarea.value.trim();
+            let finalColor = selectedColor;
+
+            // Rule 1: If all optional fields are empty, do nothing and just close the modal.
+            if (kana === '' && annotation === '' && !finalColor) {
+                hideAnnotateModal();
+                return;
+            }
+
+            // The kanji part is mandatory.
+            if (kanji === '') {
+                showMessage('漢字不能為空！');
+                return;
+            }
+            
+            let formattedText;
+            const annotationPart = annotation ? `[${annotation}]` : '';
+            const colorPart = finalColor ? `[${finalColor}]` : '';
+            const kanaPart = `(${kana})`;
+
+            formattedText = `{${kanji}}${kanaPart}${annotationPart}${colorPart}`;
+            
+            const originalText = inputText.value;
+            let newText = originalText;
+
+            // Rule 2: Find the existing annotation and replace it cleanly.
+            // This is a more robust way to "first clear then update" the annotation.
+            const regexToFind = new RegExp(`\\{${kanji}\\}\\s*\\(([^)]*?)\\)\\s*(?:\\s*\\s*\\[([^\\]]+?)\\])?(?:\\s*\\[(#[0-9a-fA-F]{6})\\])?`, 'u');
+            
+            const existingMatch = originalText.match(regexToFind);
+            
+            if (existingMatch) {
+                // If an existing annotation is found, replace the full match with the new formatted text.
+                newText = originalText.replace(existingMatch[0], formattedText);
+            } else {
+                // If it's a new annotation, insert the formatted text at the original selection position.
+                newText = originalText.substring(0, selectedStart) + formattedText + originalText.substring(selectedEnd);
+            }
+
+            inputText.value = newText;
+            hideAnnotateModal();
+            convertText();
+        };
+        
+        // Function to remove the annotation
+        const removeAnnotation = () => {
+            const selectedText = inputText.value.substring(inputText.selectionStart, inputText.selectionEnd);
+            if (selectedText.length === 0) {
+                showMessage('請先選取要取消註解的文字！');
+                return;
+            }
+            const originalText = inputText.value;
+
+            // Find the full annotated string based on the selected text and replace it with just the kanji
+            const regex = new RegExp(`\\{${selectedText}\\}\\s*\\(([^)]*?)\\)\\s*(?:\\s*\\s*\\[([^\\]]+?)\\])?(?:\\s*\\[(#[0-9a-fA-F]{6})\\])?`, 'u');
+            const newText = originalText.replace(regex, selectedText);
+
+            inputText.value = newText;
+            hideAnnotateModal();
+            convertText();
+        };
+
+        /**
+         * Saves the current text content to the browser's local storage with a filename.
+         */
+        const showSaveModal = () => {
+            showModal(saveModal);
+            saveFilenameInput.focus();
+        };
+
+        const saveFile = () => {
+            const filename = saveFilenameInput.value.trim();
+            if (!filename) {
+                showMessage('請輸入檔案名稱！');
+                return;
+            }
+            const key = localStorageKeyPrefix + filename;
+            try {
+                localStorage.setItem(key, inputText.value);
+                hideModal(saveModal);
+                showMessage(`檔案 "${filename}" 已儲存！`);
+            } catch (e) {
+                hideModal(saveModal);
+                showMessage('儲存失敗：' + e.message);
+            }
+        };
+
+        /**
+         * Loads the text content from the browser's local storage.
+         */
+        const showLoadModal = () => {
+            listSavedFiles();
+            showModal(loadModal);
+        };
+
+        const hideLoadModal = () => {
+            hideModal(loadModal);
+        };
+
+        const listSavedFiles = () => {
+            fileListContainer.innerHTML = '';
+            const files = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key.startsWith(localStorageKeyPrefix)) {
+                    const filename = key.substring(localStorageKeyPrefix.length);
+                    files.push(filename);
+                }
+            }
+
+            if (files.length === 0) {
+                fileListContainer.innerHTML = '<p class="text-gray-500">目前沒有已儲存的檔案。</p>';
+                return;
+            }
+
+            files.forEach(filename => {
+                const fileItem = document.createElement('div');
+                fileItem.className = 'file-item';
+                fileItem.innerHTML = `
+                    <span class="file-item-name">${filename}</span>
+                    <button class="file-delete-btn" data-filename="${filename}">&times;</button>
+                `;
+                fileItem.addEventListener('click', (event) => {
+                    // Prevent loading when clicking the delete button
+                    if (event.target.classList.contains('file-delete-btn')) {
+                        return;
+                    }
+                    loadSelectedFile(filename);
+                });
+                fileListContainer.appendChild(fileItem);
+            });
+
+            // Add event listeners for delete buttons
+            document.querySelectorAll('.file-delete-btn').forEach(button => {
+                button.addEventListener('click', (event) => {
+                    fileToDelete = event.target.dataset.filename;
+                    deleteConfirmText.textContent = `確定要刪除檔案 "${fileToDelete}" 嗎？`;
+                    showModal(deleteConfirmModal);
+                });
+            });
+        };
+
+        const loadSelectedFile = (filename) => {
+            try {
+                const key = localStorageKeyPrefix + filename;
+                const savedData = localStorage.getItem(key);
+                if (savedData) {
+                    inputText.value = savedData;
+                    convertText();
+                    hideLoadModal();
+                    showMessage(`檔案 "${filename}" 已載入！`);
+                } else {
+                    showMessage('找不到此檔案。');
+                }
+            } catch (e) {
+                showMessage('載入失敗：' + e.message);
+            }
+        };
+
+        const deleteFile = () => {
+            try {
+                const key = localStorageKeyPrefix + fileToDelete;
+                localStorage.removeItem(key);
+                hideModal(deleteConfirmModal);
+                listSavedFiles(); // Refresh the list
+                showMessage(`檔案 "${fileToDelete}" 已刪除。`);
+            } catch (e) {
+                showMessage('刪除失敗：' + e.message);
+            }
+        };
+
+        // Event listeners
+        convertButton.addEventListener('click', convertText);
+        exportButton.addEventListener('click', showExportModal);
+        annotateButton.addEventListener('click', showAnnotateModal);
+        removeAnnotationButtonMain.addEventListener('click', removeAnnotation);
+        saveButton.addEventListener('click', showSaveModal);
+        loadButton.addEventListener('click', showLoadModal);
+        closeModalButton.addEventListener('click', () => hideModal(exportModal));
+        copyButton.addEventListener('click', copyToClipboard);
+        closeAnnotateModalButton.addEventListener('click', () => hideModal(annotateModal));
+        applyAnnotationButton.addEventListener('click', applyAnnotation);
+        removeAnnotationButton.addEventListener('click', removeAnnotation);
+        
+        closeSaveModalButton.addEventListener('click', () => hideModal(saveModal));
+        saveFileButton.addEventListener('click', saveFile);
+
+        closeLoadModalButton.addEventListener('click', () => hideModal(loadModal));
+        cancelLoadButton.addEventListener('click', () => hideModal(loadModal));
+        
+        cancelDeleteButton.addEventListener('click', () => hideModal(deleteConfirmModal));
+        confirmDeleteButton.addEventListener('click', deleteFile);
+
+        // Update main remove button visibility on text selection change
+        inputText.addEventListener('mouseup', checkSelectionForRemoveButton);
+        inputText.addEventListener('keyup', checkSelectionForRemoveButton);
+        
+        // Listen for Ctrl+Enter in the annotate modal
+        annotateModal.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                applyAnnotation();
+            }
+        });
+        
+        // Listen for Esc key to close any modal
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (annotateModal.classList.contains('show')) {
+                    hideModal(annotateModal);
+                }
+                if (exportModal.classList.contains('show')) {
+                    hideModal(exportModal);
+                }
+                if (saveModal.classList.contains('show')) {
+                    hideModal(saveModal);
+                }
+                if (loadModal.classList.contains('show')) {
+                    hideModal(loadModal);
+                }
+                if (deleteConfirmModal.classList.contains('show')) {
+                    hideModal(deleteConfirmModal);
+                }
+            }
+        });
+
+        // Keyboard shortcuts for main window
+        document.addEventListener('keydown', (event) => {
+            if ((event.ctrlKey || event.metaKey) && event.shiftKey) {
+                if (event.key === 'a' || event.key === 'A') {
+                    event.preventDefault();
+                    showAnnotateModal();
+                } else if (event.key === 'r' || event.key === 'R') {
+                    event.preventDefault();
+                    const selectedText = inputText.value.substring(inputText.selectionStart, inputText.selectionEnd);
+                    const regex = new RegExp(`\\{${selectedText}\\}\\s*\\(([^)]*?)\\)\\s*(?:\\s*\\s*\\[([^\\]]+?)\\])?(?:\\s*\\[(#[0-9a-fA-F]{6})\\])?`, 'u');
+                    if (selectedText.length > 0 && inputText.value.match(regex)) {
+                        removeAnnotation();
+                    }
+                }
+            }
+        });
+
+        // Initial setup on page load
+        window.onload = function() {
+            generateColorSwatches();
+        };
+
+    </script>
+</body>
+</html>
